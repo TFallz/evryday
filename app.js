@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'evryday_pwa_v5';
+const STORAGE_KEY = 'evryday_pwa_v6';
 const NOW = new Date();
 const CURRENT_MONTH_KEY = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}`;
 const TODAY_ISO = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}-${String(NOW.getDate()).padStart(2, '0')}`;
@@ -29,6 +29,7 @@ const DEFAULT_STATE = {
   corpoSelectedDate: TODAY_ISO,
   calorieGoal: 2000,
   showGoalOverlay: false,
+  closedMonths: {}, // { 'YYYY-MM': { goal: 2000, gastoTotal: 0, lockedAt: '...' } }
   recentImages: [],
   tarefas: [
     { id: 1, month: CURRENT_MONTH_KEY, dia: NOW.getDate(), titulo: 'Máscara de hidratação', hora: '07:30', cat: 'cronograma capilar', rec: 'Recorrente mensal', status: 'Pendente', isAppointment: false, img: null },
@@ -43,8 +44,8 @@ const DEFAULT_STATE = {
     { id: 5, nome: 'Shampoo sem sulfato', preco: 37.8, cat: 'cabelo', status: 'em estoque', img: null }
   ],
   wishlist: [
-    { id: 1, nome: 'Vitamina C Sérum', preco: 119.9, prio: 1 },
-    { id: 2, nome: 'Escova massageadora', preco: 45.0, prio: 2 }
+    { id: 1, nome: 'Vitamina C Sérum', preco: 119.9, prio: 1, cat: 'produto estético' },
+    { id: 2, nome: 'Escova massageadora', preco: 45.0, prio: 2, cat: 'cabelo' }
   ],
   gastos: [
     { id: 101, nome: 'Protetor solar FPS 50', valor: 64.0, cat: 'estética facial', data: TODAY_ISO, status: 'Pendente', isFutureFromStock: true, origemEstoqueId: 1, img: null },
@@ -53,12 +54,12 @@ const DEFAULT_STATE = {
     { id: 4, nome: 'Exames de rotina', valor: 150.0, cat: 'exame', data: '2026-10-14', status: 'Pago', img: null }
   ],
   corpo: [
-    { date: '2026-07-15', data: '15 de jul.', peso: 98.0, cons: 1950, gast: 2100 },
-    { date: '2026-09-15', data: '15 de set.', peso: 91.0, cons: 1850, gast: 2050 },
-    { date: '2026-11-15', data: '15 de nov.', peso: 82.0, cons: 1750, gast: 2000 },
-    { date: `${CURRENT_MONTH_KEY}-18`, data: '18 de dez.', peso: 80.5, cons: 2180, gast: 1950 },
-    { date: `${CURRENT_MONTH_KEY}-20`, data: '20 de dez.', peso: 80.5, cons: 2450, gast: 1900 },
-    { date: TODAY_ISO, data: 'Hoje', peso: 80.0, cons: 1820, gast: 2050 }
+    { date: '2026-07-15', data: '15 de jul.', peso: 98.0, cons: 1950, goal: 2000 },
+    { date: '2026-09-15', data: '15 de set.', peso: 91.0, cons: 1850, goal: 2000 },
+    { date: '2026-11-15', data: '15 de nov.', peso: 82.0, cons: 1750, goal: 2000 },
+    { date: `${CURRENT_MONTH_KEY}-18`, data: '18 de dez.', peso: 80.5, cons: 2180, goal: 2000 },
+    { date: `${CURRENT_MONTH_KEY}-20`, data: '20 de dez.', peso: 80.5, cons: 2450, goal: 2000 },
+    { date: TODAY_ISO, data: 'Hoje', peso: 80.0, cons: 1820, goal: 2000 }
   ]
 };
 
@@ -66,25 +67,78 @@ let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_STATE;
 if (!state.profile) state.profile = { name: 'Meu Espaço', avatar: null };
 if (!state.calorieGoal) state.calorieGoal = 2000;
 if (!state.corpoSelectedDate) state.corpoSelectedDate = TODAY_ISO;
+if (!state.closedMonths) state.closedMonths = {};
 
 let gastoChartType = 'bar';
 let corpoRange = 'mes';
 let chartGastosInstance = null;
 let chartCorpoInstance = null;
-let tempImages = { tarefa: null, editTarefa: null, produto: null, gasto: null };
+let tempImages = { tarefa: null, editTarefa: null, produto: null, editProduto: null, gasto: null };
 let estoqueSort = 'recente';
 let estoqueCatFilter = 'todas';
 let modoAgendamento = { tarefa: false, edit: false };
 
-function rolloverFutureGastos() {
+function isMonthLocked(monthKey) {
+  return Boolean(monthKey && monthKey < CURRENT_MONTH_KEY);
+}
+
+function lockPastMonthsSnapshots() {
   let changed = false;
+  const monthKeys = new Set([
+    ...state.gastos.map(g => (g.data || '').slice(0, 7)),
+    ...state.corpo.map(c => (c.date || '').slice(0, 7))
+  ]);
+
+  monthKeys.forEach(mk => {
+    if (!isMonthLocked(mk)) return;
+    if (!state.closedMonths[mk]) {
+      const total = state.gastos
+        .filter(g => (g.data || '').slice(0, 7) === mk)
+        .reduce((s, g) => s + Number(g.valor || 0), 0);
+      state.closedMonths[mk] = {
+        goal: state.calorieGoal,
+        gastoTotal: total,
+        lockedAt: TODAY_ISO
+      };
+      changed = true;
+    }
+    state.gastos.forEach(g => {
+      if ((g.data || '').slice(0, 7) === mk && g.lockedValor == null) {
+        g.lockedValor = Number(g.valor || 0);
+        changed = true;
+      }
+    });
+    state.corpo.forEach(c => {
+      if ((c.date || '').slice(0, 7) === mk && c.lockedGoal == null) {
+        c.lockedGoal = c.goal || state.calorieGoal;
+        changed = true;
+      }
+    });
+  });
+
   state.gastos.forEach(g => {
-    if (g.status === 'Pendente' && g.data.slice(0, 7) < CURRENT_MONTH_KEY) {
+    if (g.status === 'Pendente' && (g.data || '').slice(0, 7) < CURRENT_MONTH_KEY) {
       g.data = TODAY_ISO;
       changed = true;
     }
   });
+
   if (changed) save();
+}
+
+function getEffectiveGastoValor(g) {
+  const mk = (g.data || '').slice(0, 7);
+  if (isMonthLocked(mk) && g.lockedValor != null) return Number(g.lockedValor);
+  return Number(g.valor || 0);
+}
+
+function getEffectiveGoalForDate(dateStr, rec = null) {
+  const mk = (dateStr || '').slice(0, 7);
+  if (isMonthLocked(mk)) {
+    if (rec && rec.lockedGoal != null) return Number(rec.lockedGoal);
+    if (state.closedMonths[mk]?.goal != null) return Number(state.closedMonths[mk].goal);
+  }
+  return Number(state.calorieGoal || 2000);
 }
 
 function save() {
@@ -122,7 +176,7 @@ function changeMonth(section, delta) {
 /* PERFIL */
 function getInitial(name) {
   const trimmed = (name || '').trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : 'E';
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : 'M';
 }
 
 function renderProfile() {
@@ -130,9 +184,12 @@ function renderProfile() {
   const avatarImg = document.getElementById('profile-avatar-img');
   const avatarInitial = document.getElementById('profile-avatar-initial');
   const navBadge = document.getElementById('nav-profile-badge');
-  const initial = getInitial(state.profile.name);
+  const displayName = (state.profile.name || '').trim() || 'Meu Espaço';
+  const initial = getInitial(displayName);
 
-  if (nameInput) nameInput.value = state.profile.name || 'Meu Espaço';
+  if (nameInput && document.activeElement !== nameInput) {
+    nameInput.value = state.profile.name ?? '';
+  }
 
   if (state.profile.avatar) {
     if (avatarImg) {
@@ -154,6 +211,15 @@ function renderProfile() {
 function saveProfileName(name) {
   state.profile.name = name;
   save();
+  renderProfile();
+}
+
+function finalizeProfileName(name) {
+  const trimmed = (name || '').trim();
+  state.profile.name = trimmed || 'Meu Espaço';
+  save();
+  const input = document.getElementById('profile-name-input');
+  if (input) input.value = state.profile.name;
   renderProfile();
 }
 
@@ -281,6 +347,7 @@ function switchTab(tab) {
   active.classList.remove('text-zinc-400');
   if (tab === 'gastos') renderGastos();
   if (tab === 'corpo') renderCorpo();
+  if (tab === 'estoque') renderEstoque();
   if (tab === 'profile') renderProfile();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -297,7 +364,6 @@ function openModal(id, presetDate = null) {
     const existing = state.corpo.find(c => c.date === targetDate);
     document.getElementById('c-peso').value = existing ? existing.peso : '';
     document.getElementById('c-cons').value = existing ? existing.cons : '';
-    document.getElementById('c-gast').value = existing ? existing.gast : '';
   }
   if (id === 'modal-meta-corpo') {
     document.getElementById('meta-kcal-input').value = state.calorieGoal;
@@ -325,6 +391,11 @@ function syncStockToGastos(produto) {
         origemEstoqueId: produto.id,
         img: produto.img || null
       });
+    } else {
+      state.gastos[existingIdx].nome = produto.nome;
+      state.gastos[existingIdx].valor = produto.preco;
+      state.gastos[existingIdx].cat = produto.cat || 'produto estético';
+      state.gastos[existingIdx].img = produto.img || null;
     }
   } else if (existingIdx !== -1) {
     state.gastos.splice(existingIdx, 1);
@@ -352,8 +423,8 @@ function renderInicio() {
     return `
       <div class="swipe-wrap" data-task-id="${t.id}">
         <div class="swipe-actions">
-          <button onclick="openEditTarefa(${t.id})" class="w-20 bg-zinc-800 text-roseLight text-xs font-semibold flex items-center justify-center">Editar</button>
-          <button onclick="deleteTarefa(${t.id})" class="w-20 bg-rose-600/90 text-white text-xs font-semibold rounded-r-2xl flex items-center justify-center">Apagar</button>
+          <button type="button" onclick="openEditTarefa(${t.id})" class="w-20 bg-zinc-800 text-roseLight text-xs font-semibold flex items-center justify-center">Editar</button>
+          <button type="button" onclick="deleteTarefa(${t.id})" class="w-20 bg-rose-600/90 text-white text-xs font-semibold rounded-r-2xl flex items-center justify-center">Apagar</button>
         </div>
 
         <div class="swipe-card bg-card border border-cardBorder rounded-2xl p-4 flex flex-col gap-3">
@@ -382,15 +453,15 @@ function renderInicio() {
           <div class="flex items-center justify-end gap-2">
             <span class="text-[11px] font-medium px-2.5 py-1 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}">${t.status}</span>
             ${done ? `
-              <button onclick="toggleTarefa(${t.id})" aria-label="Desfazer" title="Desfazer"
-                class="w-8 h-8 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center active:scale-95 transition">
+              <button type="button" onclick="event.stopPropagation(); toggleTarefa(${t.id})" aria-label="Desfazer" title="Desfazer"
+                class="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center active:scale-95 transition">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/>
                 </svg>
               </button>
             ` : `
-              <button onclick="toggleTarefa(${t.id})" aria-label="Marcar feito" title="Marcar feito"
-                class="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center active:scale-95 transition">
+              <button type="button" onclick="event.stopPropagation(); toggleTarefa(${t.id})" aria-label="Marcar feito" title="Marcar feito"
+                class="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center active:scale-95 transition">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                 </svg>
@@ -402,23 +473,26 @@ function renderInicio() {
     `;
   }).join('') || `<p class="text-xs text-zinc-500 text-center py-6">Nenhuma tarefa registrada para hoje.</p>`;
 
-  bindSwipeCards();
+  bindSwipeCards('#inicio-lista');
 }
 
-function bindSwipeCards() {
+function bindSwipeCards(containerSelector = 'body') {
   const MAX_SWIPE = 160;
-  document.querySelectorAll('.swipe-wrap').forEach(wrap => {
+  document.querySelectorAll(`${containerSelector} .swipe-wrap`).forEach(wrap => {
     const card = wrap.querySelector('.swipe-card');
     let startX = 0;
+    let startY = 0;
     let currentX = 0;
     let openOffset = 0;
     let dragging = false;
+    let movedHorizontally = false;
 
-    const onStart = x => {
-      dragging = true;
+    const onStart = (x, y) => {
       startX = x;
+      startY = y;
+      movedHorizontally = false;
+      dragging = true;
       card.classList.add('dragging');
-      wrap.classList.add('swiping');
       document.querySelectorAll('.swipe-wrap').forEach(otherWrap => {
         if (otherWrap !== wrap) {
           otherWrap.classList.remove('open', 'swiping');
@@ -428,9 +502,16 @@ function bindSwipeCards() {
       });
     };
 
-    const onMove = x => {
+    const onMove = (x, y) => {
       if (!dragging) return;
-      currentX = Math.max(-MAX_SWIPE, Math.min(0, openOffset + (x - startX)));
+      const dx = x - startX;
+      const dy = y - startY;
+      if (!movedHorizontally && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        movedHorizontally = true;
+        wrap.classList.add('swiping');
+      }
+      if (!movedHorizontally) return;
+      currentX = Math.max(-MAX_SWIPE, Math.min(0, openOffset + dx));
       card.style.transform = `translateX(${currentX}px)`;
     };
 
@@ -438,15 +519,16 @@ function bindSwipeCards() {
       if (!dragging) return;
       dragging = false;
       card.classList.remove('dragging');
-      wrap.classList.remove('swiping');
+      if (!movedHorizontally) return;
       const isOpen = currentX < -65;
       openOffset = isOpen ? -MAX_SWIPE : 0;
       wrap.classList.toggle('open', isOpen);
+      wrap.classList.toggle('swiping', isOpen);
       card.style.transform = `translateX(${openOffset}px)`;
     };
 
-    card.addEventListener('touchstart', e => onStart(e.touches[0].clientX), { passive: true });
-    card.addEventListener('touchmove', e => onMove(e.touches[0].clientX), { passive: true });
+    card.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    card.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
     card.addEventListener('touchend', onEnd);
   });
 }
@@ -561,7 +643,7 @@ function renderAgenda() {
     const dots = monthTasks.filter(t => t.dia === num).slice(0, 3);
     const active = num === state.selectedDay;
     return `
-      <button onclick="selectDay(${num})" class="py-2 px-1 rounded-xl flex flex-col items-center gap-1 transition ${active ? 'bg-roseGold/20 border border-roseGold/40' : ''}">
+      <button type="button" onclick="selectDay(${num})" class="py-2 px-1 rounded-xl flex flex-col items-center gap-1 transition ${active ? 'bg-roseGold/20 border border-roseGold/40' : ''}">
         <span class="text-[10px] ${active ? 'text-roseLight' : 'text-zinc-400'}">${label}</span>
         <span class="text-xs font-bold">${num}</span>
         <div class="w-full px-1 space-y-0.5 mt-0.5">
@@ -581,7 +663,7 @@ function renderAgenda() {
       const dots = monthTasks.filter(t => t.dia === num).slice(0, 3);
       const active = num === state.selectedDay;
       return `
-        <button onclick="selectDay(${num})" class="py-1.5 px-0.5 rounded-xl flex flex-col items-center gap-0.5 transition ${active ? 'bg-roseGold/20 border border-roseGold/40' : 'hover:bg-white/5'}">
+        <button type="button" onclick="selectDay(${num})" class="py-1.5 px-0.5 rounded-xl flex flex-col items-center gap-0.5 transition ${active ? 'bg-roseGold/20 border border-roseGold/40' : 'hover:bg-white/5'}">
           <span class="text-[11px] font-semibold ${active ? 'text-roseLight' : 'text-zinc-200'}">${num}</span>
           <div class="w-4/5 space-y-0.5">
             ${dots.map(item => `<div class="h-[3px] rounded-full" style="background:${CAT_COLORS[item.cat] || '#d99b9b'}"></div>`).join('')}
@@ -632,18 +714,18 @@ function renderAgenda() {
           <span class="text-[10px] font-medium px-2 py-0.5 rounded-full text-zinc-950 shrink-0" style="background:${CAT_COLORS[t.cat] || '#d99b9b'}">${t.cat}</span>
         </div>
         <div class="flex items-center justify-end gap-2">
-          ${t.isAppointment ? `<button onclick="downloadICS(${t.id})" class="text-[11px] px-2.5 py-1 rounded-full bg-bg border border-cardBorder text-roseLight">Exportar .ics</button>` : ''}
+          ${t.isAppointment ? `<button type="button" onclick="downloadICS(${t.id})" class="text-[11px] px-2.5 py-1 rounded-full bg-bg border border-cardBorder text-roseLight">Exportar .ics</button>` : ''}
           <span class="text-[11px] font-medium px-2.5 py-1 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}">${t.status}</span>
           ${done ? `
-            <button onclick="toggleTarefa(${t.id})" aria-label="Desfazer" title="Desfazer"
-              class="w-8 h-8 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center active:scale-95 transition">
+            <button type="button" onclick="event.stopPropagation(); toggleTarefa(${t.id})" aria-label="Desfazer" title="Desfazer"
+              class="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center active:scale-95 transition">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/>
               </svg>
             </button>
           ` : `
-            <button onclick="toggleTarefa(${t.id})" aria-label="Marcar feito" title="Marcar feito"
-              class="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center active:scale-95 transition">
+            <button type="button" onclick="event.stopPropagation(); toggleTarefa(${t.id})" aria-label="Marcar feito" title="Marcar feito"
+              class="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center active:scale-95 transition">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
               </svg>
@@ -664,17 +746,7 @@ function downloadICS(id) {
   const endHour = String((Number(hh) + 1) % 24).padStart(2, '0');
   const end = `${baseDate}T${endHour}${mm}00`;
   const desc = [t.local, t.preparo].filter(Boolean).join(' - ');
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'BEGIN:VEVENT',
-    `DTSTART:${start}`,
-    `DTEND:${end}`,
-    `SUMMARY:${t.titulo}`,
-    `DESCRIPTION:${desc}`,
-    'END:VEVENT',
-    'END:VCALENDAR'
-  ].join('\r\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `DTSTART:${start}`, `DTEND:${end}`, `SUMMARY:${t.titulo}`, `DESCRIPTION:${desc}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -694,19 +766,19 @@ function toggleAgendaMensal() {
   renderAgenda();
 }
 
-/* CORPO */
-function getGoalClass(cons) {
-  const diff = (Number(cons) || 0) - Number(state.calorieGoal || 2000);
+/* CORPO (meta vs consumo + peso atual, sem gasto calórico) */
+function getGoalClass(cons, goal) {
+  const diff = (Number(cons) || 0) - Number(goal || state.calorieGoal || 2000);
   if (diff <= 0) return 'goal-ok';
   if (diff <= 250) return 'goal-warn';
   return 'goal-over';
 }
 
-function getGoalLabel(cons) {
-  const diff = (Number(cons) || 0) - Number(state.calorieGoal || 2000);
+function getGoalLabel(cons, goal) {
+  const diff = (Number(cons) || 0) - Number(goal || state.calorieGoal || 2000);
   if (diff <= 0) return 'Dentro da meta';
-  if (diff <= 250) return `+${diff} kcal (leve)`;
-  return `+${diff} kcal (acima)`;
+  if (diff <= 250) return `+${diff} kcal (amarelo)`;
+  return `+${diff} kcal (vermelho)`;
 }
 
 function toggleCorpoGoalOverlay() {
@@ -796,37 +868,35 @@ function buildCorpoSeries() {
 function renderCorpo() {
   const sorted = [...state.corpo].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const selectedIso = state.corpoSelectedDate || TODAY_ISO;
-  const selectedRecord = sorted.find(c => c.date === selectedIso) || sorted[sorted.length - 1] || { date: selectedIso, peso: 0, cons: 0, gast: 0 };
+  const selectedRecord = sorted.find(c => c.date === selectedIso) || sorted[sorted.length - 1] || { date: selectedIso, peso: 0, cons: 0 };
   const firstPeso = sorted.length ? sorted[0].peso : selectedRecord.peso;
   const pct = firstPeso ? (((selectedRecord.peso - firstPeso) / firstPeso) * 100).toFixed(1) : '0.0';
+  const effectiveGoal = getEffectiveGoalForDate(selectedIso, selectedRecord);
 
   document.getElementById('corpo-peso-destaque').textContent = Number(selectedRecord.peso).toFixed(1).replace('.', ',');
   document.getElementById('corpo-var').textContent = `${pct > 0 ? '+' : ''}${String(pct).replace('.', ',')}%`;
   document.getElementById('corpo-meta-label').textContent = `${state.calorieGoal} kcal`;
 
   const isToday = selectedIso === TODAY_ISO;
-  const formattedDay = isToday
-    ? 'Saldo de hoje'
-    : `Saldo de ${new Date(`${selectedIso}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}`;
-  document.getElementById('corpo-saldo-titulo').textContent = formattedDay;
-  document.getElementById('corpo-dia-peso').textContent = `Peso: ${Number(selectedRecord.peso || 0).toFixed(1).replace('.', ',')} kg`;
+  const locked = isMonthLocked(selectedIso.slice(0, 7));
+  document.getElementById('corpo-saldo-titulo').textContent = isToday
+    ? 'Meta de hoje'
+    : `Meta de ${new Date(`${selectedIso}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}`;
+  document.getElementById('corpo-dia-meta-sub').textContent = `Meta ${locked ? 'travada do mês' : 'vigente'}: ${effectiveGoal} kcal`;
 
-  const saldo = (selectedRecord.cons || 0) - (selectedRecord.gast || 0);
-  document.getElementById('corpo-saldo').textContent = `${saldo} kcal`;
   document.getElementById('corpo-consumidas').textContent = `${selectedRecord.cons || 0} kcal`;
-  document.getElementById('corpo-gastas').textContent = `${selectedRecord.gast || 0} kcal`;
+  document.getElementById('corpo-peso-atual').textContent = `${Number(selectedRecord.peso || 0).toFixed(1).replace('.', ',')} kg`;
 
   const saldoCard = document.getElementById('corpo-saldo-card');
   saldoCard.classList.remove('goal-ok', 'goal-warn', 'goal-over');
   if (selectedRecord.cons > 0) {
-    saldoCard.classList.add(getGoalClass(selectedRecord.cons));
-    document.getElementById('corpo-meta-status').textContent = getGoalLabel(selectedRecord.cons);
+    saldoCard.classList.add(getGoalClass(selectedRecord.cons, effectiveGoal));
+    document.getElementById('corpo-meta-status').textContent = getGoalLabel(selectedRecord.cons, effectiveGoal);
   } else {
     document.getElementById('corpo-meta-status').textContent = 'Sem registro';
   }
 
-  const eyeBtn = document.getElementById('btn-corpo-meta-eye');
-  eyeBtn.classList.toggle('rose-pill-active', Boolean(state.showGoalOverlay));
+  document.getElementById('btn-corpo-meta-eye').classList.toggle('rose-pill-active', Boolean(state.showGoalOverlay));
 
   const y = NOW.getFullYear();
   const m = NOW.getMonth() + 1;
@@ -841,9 +911,11 @@ function renderCorpo() {
     const rec = sorted.find(c => c.date === iso);
     const active = iso === selectedIso;
     let colorClass = 'bg-bg border-cardBorder text-zinc-300';
-    if (state.showGoalOverlay && rec && rec.cons > 0) colorClass = getGoalClass(rec.cons);
+    if (state.showGoalOverlay && rec && rec.cons > 0) {
+      colorClass = getGoalClass(rec.cons, getEffectiveGoalForDate(iso, rec));
+    }
     return `
-      <button onclick="selectCorpoDay('${iso}')" class="py-1.5 px-1 rounded-xl border flex flex-col items-center gap-0.5 transition ${active ? 'border-roseGold ring-1 ring-roseGold/50' : ''} ${colorClass}">
+      <button type="button" onclick="selectCorpoDay('${iso}')" class="py-1.5 px-1 rounded-xl border flex flex-col items-center gap-0.5 transition ${active ? 'border-roseGold ring-1 ring-roseGold/50' : ''} ${colorClass}">
         <span class="text-[10px] text-zinc-400">${label}</span>
         <span class="text-xs font-bold">${day}</span>
       </button>
@@ -856,16 +928,18 @@ function renderCorpo() {
     const rec = sorted.find(c => c.date === iso);
     const active = iso === selectedIso;
     let colorClass = 'bg-bg border-cardBorder text-zinc-300';
-    if (state.showGoalOverlay && rec && rec.cons > 0) colorClass = getGoalClass(rec.cons);
+    if (state.showGoalOverlay && rec && rec.cons > 0) {
+      colorClass = getGoalClass(rec.cons, getEffectiveGoalForDate(iso, rec));
+    }
     return `
-      <button onclick="selectCorpoDay('${iso}')" class="py-1.5 rounded-lg border text-[11px] font-medium transition ${active ? 'border-roseGold ring-1 ring-roseGold/50' : ''} ${colorClass}">
+      <button type="button" onclick="selectCorpoDay('${iso}')" class="py-1.5 rounded-lg border text-[11px] font-medium transition ${active ? 'border-roseGold ring-1 ring-roseGold/50' : ''} ${colorClass}">
         ${day}
       </button>
     `;
   }).join('');
 
   document.getElementById('corpo-historico').innerHTML = [...sorted].reverse().map(c => `
-    <button onclick="selectCorpoDay('${c.date}')" class="w-full bg-card border ${c.date === selectedIso ? 'border-roseGold/60' : 'border-cardBorder'} rounded-xl px-3.5 py-2.5 flex justify-between text-xs hover:border-roseGold/50 transition">
+    <button type="button" onclick="selectCorpoDay('${c.date}')" class="w-full bg-card border ${c.date === selectedIso ? 'border-roseGold/60' : 'border-cardBorder'} rounded-xl px-3.5 py-2.5 flex justify-between text-xs hover:border-roseGold/50 transition">
       <span class="text-zinc-300">${c.data || c.date}</span>
       <span class="font-semibold text-roseLight">${Number(c.peso).toFixed(1)} kg · ${c.cons || 0} kcal</span>
     </button>
@@ -914,7 +988,6 @@ function addCorpo() {
   const date = document.getElementById('c-data').value || TODAY_ISO;
   const peso = parseFloat(document.getElementById('c-peso').value);
   const cons = parseInt(document.getElementById('c-cons').value, 10) || 0;
-  const gast = parseInt(document.getElementById('c-gast').value, 10) || 0;
   if (!peso) return;
 
   const label = date === TODAY_ISO
@@ -922,7 +995,15 @@ function addCorpo() {
     : new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
 
   const idx = state.corpo.findIndex(c => c.date === date);
-  const entry = { date, data: label, peso, cons, gast };
+  const prevGoal = idx >= 0 ? state.corpo[idx].lockedGoal : undefined;
+  const entry = {
+    date,
+    data: label,
+    peso,
+    cons,
+    goal: state.calorieGoal,
+    ...(isMonthLocked(date.slice(0, 7)) ? { lockedGoal: prevGoal ?? state.calorieGoal } : {})
+  };
   if (idx >= 0) state.corpo[idx] = entry;
   else state.corpo.push(entry);
 
@@ -930,7 +1011,7 @@ function addCorpo() {
   save(); closeModals(); renderCorpo();
 }
 
-/* ESTOQUE + FILTRO + WISHLIST */
+/* ESTOQUE + SWIPE + EDIÇÃO + WISHLIST */
 function toggleEstoqueFiltro() {
   document.getElementById('estoque-filtro-menu').classList.toggle('hidden');
   updateFiltroUI();
@@ -976,6 +1057,17 @@ document.addEventListener('click', e => {
 });
 
 function renderEstoque() {
+  const aviso = document.getElementById('estoque-fechamento-aviso');
+  const lockedMonths = Object.keys(state.closedMonths).sort();
+  if (lockedMonths.length) {
+    const lastClosed = lockedMonths[lockedMonths.length - 1];
+    const snap = state.closedMonths[lastClosed];
+    aviso.classList.remove('hidden');
+    aviso.textContent = `Fechamento de mês ativo: ${formatMonthLabel(lastClosed)} travado em ${fmtBRL(snap.gastoTotal || 0)} (alterações de preço valem apenas para o mês atual).`;
+  } else {
+    aviso.classList.add('hidden');
+  }
+
   const catSelect = document.getElementById('estoque-cat-filter');
   const baseCats = ['estética facial', 'produto estético', 'manicure', 'cabelo'];
   const existingCats = [...new Set([...baseCats, ...state.produtos.map(p => p.cat || 'produto estético')])];
@@ -1005,35 +1097,73 @@ function renderEstoque() {
   };
 
   document.getElementById('estoque-lista').innerHTML = list.map(p => `
-    <div class="p-3.5 flex items-center justify-between gap-2.5">
-      ${p.img
-        ? `<img src="${p.img}" class="w-10 h-10 rounded-xl object-cover border border-cardBorder shrink-0"/>`
-        : `<div class="w-10 h-10 rounded-xl bg-bg border border-cardBorder flex items-center justify-center text-xs text-zinc-500 shrink-0">•</div>`
-      }
-      <div class="flex-1 min-w-0">
-        <p class="text-sm font-medium truncate">${p.nome}</p>
-        <p class="text-xs text-zinc-400">${fmtBRL(p.preco)} · ${p.cat || 'produto estético'}</p>
+    <div class="swipe-wrap" data-product-id="${p.id}">
+      <div class="swipe-actions">
+        <button type="button" onclick="openEditProduto(${p.id})" class="w-20 bg-zinc-800 text-roseLight text-xs font-semibold flex items-center justify-center">Editar</button>
+        <button type="button" onclick="delProduto(${p.id})" class="w-20 bg-rose-600/90 text-white text-xs font-semibold rounded-r-2xl flex items-center justify-center">Apagar</button>
       </div>
-      <div class="flex items-center gap-1.5">
-        <button onclick="cycleStatus(${p.id})" class="text-[11px] font-medium px-2.5 py-1 rounded-full ${badge(p.status)}">${p.status}</button>
-        <button onclick="delProduto(${p.id})" class="text-zinc-500 hover:text-rose-400 text-xs px-1">✕</button>
+      <div class="swipe-card bg-card border border-cardBorder rounded-2xl p-3.5 flex items-center justify-between gap-2.5">
+        ${p.img
+          ? `<img src="${p.img}" class="w-10 h-10 rounded-xl object-cover border border-cardBorder shrink-0"/>`
+          : `<div class="w-10 h-10 rounded-xl bg-bg border border-cardBorder flex items-center justify-center text-xs text-zinc-500 shrink-0">•</div>`
+        }
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-medium truncate">${p.nome}</p>
+          <p class="text-xs text-zinc-400">${fmtBRL(p.preco)} · ${p.cat || 'produto estético'}</p>
+        </div>
+        <button type="button" onclick="event.stopPropagation(); cycleStatus(${p.id})" class="text-[11px] font-medium px-2.5 py-1 rounded-full shrink-0 ${badge(p.status)}">${p.status}</button>
       </div>
     </div>
   `).join('') || `<p class="text-xs text-zinc-500 p-4 text-center">Nenhum produto encontrado.</p>`;
+
+  bindSwipeCards('#estoque-lista');
 
   const prioLabel = { 1: 'Alta', 2: 'Média', 3: 'Baixa' };
   const sortedWish = [...state.wishlist].sort((a, b) => a.prio - b.prio);
   document.getElementById('wishlist-lista').innerHTML = sortedWish.map(w => `
     <div class="p-3.5 flex items-center justify-between gap-2">
-      <div>
-        <p class="text-sm font-medium">${w.nome}</p>
+      <div class="min-w-0">
+        <p class="text-sm font-medium truncate">${w.nome}</p>
         <p class="text-xs text-zinc-400">${fmtBRL(w.preco)} · Prioridade ${prioLabel[w.prio]}</p>
       </div>
-      <button onclick="delWishlist(${w.id})" class="text-zinc-500 hover:text-rose-400 text-xs">✕</button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="buyWishlistItem(${w.id})" class="text-[11px] font-semibold px-2.5 py-1 rounded-full rose-gradient-btn">Comprar</button>
+        <button type="button" onclick="delWishlist(${w.id})" class="text-zinc-500 hover:text-rose-400 text-xs px-1">✕</button>
+      </div>
     </div>
-  `).join('');
+  `).join('') || `<p class="text-xs text-zinc-500 p-4 text-center">Nenhum item na wishlist.</p>`;
 
   updateFiltroUI();
+}
+
+function openEditProduto(id) {
+  const p = state.produtos.find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('edit-p-id').value = p.id;
+  document.getElementById('edit-p-nome').value = p.nome;
+  document.getElementById('edit-p-preco').value = p.preco;
+  document.getElementById('edit-p-cat').value = p.cat || 'produto estético';
+  document.getElementById('edit-p-status').value = p.status || 'em estoque';
+  tempImages.editProduto = p.img || null;
+  openModal('modal-editar-produto');
+}
+
+function saveEditProduto() {
+  const id = Number(document.getElementById('edit-p-id').value);
+  const p = state.produtos.find(x => x.id === id);
+  if (!p) return;
+  const nome = document.getElementById('edit-p-nome').value.trim();
+  if (!nome) return;
+
+  p.nome = nome;
+  p.preco = parseFloat(document.getElementById('edit-p-preco').value) || 0;
+  p.cat = document.getElementById('edit-p-cat').value;
+  p.status = document.getElementById('edit-p-status').value;
+  p.img = tempImages.editProduto;
+  tempImages.editProduto = null;
+
+  syncStockToGastos(p);
+  save(); closeModals(); renderEstoque(); renderGastos();
 }
 
 function cycleStatus(id) {
@@ -1068,7 +1198,7 @@ function addProduto() {
 function delProduto(id) {
   state.produtos = state.produtos.filter(p => p.id !== id);
   state.gastos = state.gastos.filter(g => !(g.origemEstoqueId === id && g.status === 'Pendente'));
-  save(); renderEstoque(); renderGastos();
+  save(); closeModals(); renderEstoque(); renderGastos();
 }
 
 function addWishlist() {
@@ -1076,9 +1206,24 @@ function addWishlist() {
   const preco = parseFloat(document.getElementById('w-preco').value) || 0;
   const prio = parseInt(document.getElementById('w-prio').value, 10);
   if (!nome) return;
-  state.wishlist.push({ id: Date.now(), nome, preco, prio });
+  state.wishlist.push({ id: Date.now(), nome, preco, prio, cat: 'produto estético' });
   document.getElementById('w-nome').value = '';
   save(); closeModals(); renderEstoque();
+}
+
+function buyWishlistItem(id) {
+  const item = state.wishlist.find(w => w.id === id);
+  if (!item) return;
+  state.produtos.push({
+    id: Date.now(),
+    nome: item.nome,
+    preco: item.preco,
+    cat: item.cat || 'produto estético',
+    status: 'em estoque',
+    img: null
+  });
+  state.wishlist = state.wishlist.filter(w => w.id !== id);
+  save(); renderEstoque();
 }
 
 function delWishlist(id) {
@@ -1100,9 +1245,20 @@ function setGastoChart(type) {
 
 function renderGastos() {
   document.getElementById('gastos-mes-label').textContent = formatMonthLabel(state.gastosMonth);
-  const monthGastos = state.gastos.filter(g => g.data.slice(0, 7) === state.gastosMonth);
-  const pago = monthGastos.filter(g => g.status === 'Pago').reduce((s, g) => s + g.valor, 0);
-  const pend = monthGastos.filter(g => g.status === 'Pendente').reduce((s, g) => s + g.valor, 0);
+  const monthGastos = state.gastos.filter(g => (g.data || '').slice(0, 7) === state.gastosMonth);
+  const locked = isMonthLocked(state.gastosMonth);
+  const aviso = document.getElementById('gastos-fechamento-aviso');
+
+  const pago = monthGastos.filter(g => g.status === 'Pago').reduce((s, g) => s + getEffectiveGastoValor(g), 0);
+  const pend = monthGastos.filter(g => g.status === 'Pendente').reduce((s, g) => s + getEffectiveGastoValor(g), 0);
+
+  if (locked) {
+    const snapTotal = state.closedMonths[state.gastosMonth]?.gastoTotal ?? (pago + pend);
+    aviso.classList.remove('hidden');
+    aviso.textContent = `Mês fechado: soma travada em ${fmtBRL(snapTotal)} com os preços registrados neste mês.`;
+  } else {
+    aviso.classList.add('hidden');
+  }
 
   document.getElementById('gastos-total').textContent = fmtBRL(pago);
   document.getElementById('gastos-pendente').textContent = fmtBRL(pend);
@@ -1110,16 +1266,17 @@ function renderGastos() {
   document.getElementById('gastos-lista').innerHTML = monthGastos.map(g => {
     const isFuture = g.status === 'Pendente';
     const color = GASTO_COLORS[g.cat] || '#d99b9b';
+    const val = getEffectiveGastoValor(g);
     return `
       <div class="bg-card border ${isFuture ? 'border-dashed' : 'border-cardBorder'} rounded-2xl p-3.5 flex items-center gap-3 ${isFuture ? 'future-hatched-card' : ''}" style="${isFuture ? `border-color:${color}66` : ''}">
         ${g.img ? `<img src="${g.img}" class="w-10 h-10 rounded-xl object-cover border border-cardBorder shrink-0"/>` : ''}
         <div class="flex-1 min-w-0">
           <p class="text-sm font-semibold truncate">${g.nome}</p>
-          <p class="text-xs text-zinc-400">${g.data} · <span style="color:${color}">${g.cat}</span>${g.isFutureFromStock ? ' · Estoque' : ''}</p>
+          <p class="text-xs text-zinc-400">${g.data} · <span style="color:${color}">${g.cat}</span>${locked ? ' · Travado' : ''}</p>
         </div>
         <div class="text-right shrink-0">
-          <p class="text-sm font-bold">${fmtBRL(g.valor)}</p>
-          <button onclick="toggleGasto(${g.id})" class="mt-1 text-[10px] font-medium px-2.5 py-0.5 rounded-full ${g.status === 'Pago' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}">
+          <p class="text-sm font-bold">${fmtBRL(val)}</p>
+          <button type="button" onclick="toggleGasto(${g.id})" class="mt-1 text-[10px] font-medium px-2.5 py-0.5 rounded-full ${g.status === 'Pago' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}">
             ${g.status === 'Pago' ? 'Pago' : 'Futuro / Pendente'}
           </button>
         </div>
@@ -1128,8 +1285,8 @@ function renderGastos() {
   }).join('') || `<p class="text-xs text-zinc-500 text-center py-6">Nenhum gasto neste mês.</p>`;
 
   const cats = [...new Set(monthGastos.map(g => g.cat))];
-  const pagoByCat = cats.map(c => monthGastos.filter(g => g.cat === c && g.status === 'Pago').reduce((s, g) => s + g.valor, 0));
-  const futByCat = cats.map(c => monthGastos.filter(g => g.cat === c && g.status === 'Pendente').reduce((s, g) => s + g.valor, 0));
+  const pagoByCat = cats.map(c => monthGastos.filter(g => g.cat === c && g.status === 'Pago').reduce((s, g) => s + getEffectiveGastoValor(g), 0));
+  const futByCat = cats.map(c => monthGastos.filter(g => g.cat === c && g.status === 'Pendente').reduce((s, g) => s + getEffectiveGastoValor(g), 0));
 
   const ctx = document.getElementById('chartGastos').getContext('2d');
   if (chartGastosInstance) chartGastosInstance.destroy();
@@ -1189,12 +1346,13 @@ function addGasto() {
   const nome = document.getElementById('g-nome').value.trim();
   const valor = parseFloat(document.getElementById('g-valor').value) || 0;
   if (!nome || !valor) return;
+  const data = document.getElementById('g-data').value || TODAY_ISO;
   state.gastos.unshift({
     id: Date.now(),
     nome,
     valor,
     cat: document.getElementById('g-cat').value,
-    data: document.getElementById('g-data').value || TODAY_ISO,
+    data,
     status: document.getElementById('g-status').value,
     img: tempImages.gasto
   });
@@ -1220,7 +1378,7 @@ function resetData() {
 }
 
 function init() {
-  rolloverFutureGastos();
+  lockPastMonthsSnapshots();
   renderProfile();
   renderInicio();
   renderAgenda();
