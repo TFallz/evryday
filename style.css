@@ -1,3 +1,33 @@
+:root {
+  --bg: #111114;
+  --card: #18181c;
+  --card-border: #2a2a30;
+  --text: #f4f4f5;
+  --text-soft: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --pill: rgba(255, 255, 255, 0.08);
+  --rose-accent: #f0c4c7;
+  --nav-top: rgba(255, 255, 255, 0.14);
+  --nav-mid: rgba(32, 32, 38, 0.78);
+  --nav-bot: rgba(18, 18, 22, 0.90);
+  --nav-border: rgba(255, 255, 255, 0.20);
+}
+
+body[data-theme="light"] {
+  --bg: #f6f4f5;
+  --card: #ffffff;
+  --card-border: #e6dce0;
+  --text: #18181b;
+  --text-soft: #3f3f46;
+  --text-muted: #71717a;
+  --pill: rgba(24, 24, 27, 0.07);
+  --rose-accent: #a65c64;
+  --nav-top: rgba(255, 255, 255, 0.85);
+  --nav-mid: rgba(250, 245, 247, 0.82);
+  --nav-bot: rgba(244, 238, 240, 0.92);
+  --nav-border: rgba(217, 155, 155, 0.45);
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -10,13 +40,18 @@ label,
 }
 
 body {
-  background-color: #111114;
-  color: #f4f4f5;
+  background-color: var(--bg);
+  color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  transition: background-color 0.28s ease, color 0.28s ease;
 }
 
-/* Margem segura para Ilha Dinâmica / notch / relógio no iPhone PWA */
+.text-soft { color: var(--text-soft); }
+.text-muted { color: var(--text-muted); }
+.bg-pill { background-color: var(--pill); }
+.text-rose-accent { color: var(--rose-accent); }
+
 .safe-top {
   padding-top: calc(20px + env(safe-area-inset-top));
 }
@@ -24,30 +59,48 @@ body {
 .rose-gradient-btn {
   background: linear-gradient(135deg, #e6b0b5 0%, #c9888c 100%);
   color: #181012;
+  transition: transform 0.16s ease, opacity 0.2s ease;
+}
+
+.rose-gradient-btn:active {
+  transform: scale(0.96);
 }
 
 .rose-pill-active {
   background: rgba(217, 155, 155, 0.22);
-  color: #f0c4c7;
+  color: var(--rose-accent);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-/* Simulação de Liquid Glass (web/PWA) */
+/* Carrossel de páginas coladas lado a lado */
+.pages-viewport {
+  overflow: hidden;
+  width: 100%;
+}
+
+.pages-track {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.tab-section {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+}
+
+/* Navbar Liquid Glass */
 .liquid-glass-nav {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(32, 32, 38, 0.76) 42%,
-    rgba(18, 18, 22, 0.88) 100%
-  );
+  background: linear-gradient(180deg, var(--nav-top) 0%, var(--nav-mid) 45%, var(--nav-bot) 100%);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 14px 36px rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--nav-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 36px rgba(0, 0, 0, 0.28);
 }
 
 .liquid-glass-nav::before {
@@ -58,15 +111,83 @@ body {
   background: radial-gradient(120% 70% at 50% -15%, rgba(255, 255, 255, 0.26), transparent 65%);
 }
 
+.nav-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(240, 196, 199, 0.34) 0%, rgba(217, 155, 155, 0.20) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 14px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+}
+
+.nav-btn {
+  transition: color 0.22s ease, transform 0.18s ease;
+}
+
+.nav-btn:active {
+  transform: scale(0.9);
+}
+
+/* Pop-ups (fade + scale) */
+#modal-overlay {
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+#modal-overlay.is-open {
+  opacity: 1;
+}
+
+.modal-box {
+  opacity: 0;
+  transform: translateY(14px) scale(0.94);
+  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-box.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.modal-close-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #ef4444;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.modal-close-x:active {
+  transform: scale(0.9);
+}
+
 .future-hatched-card {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.02),
-    rgba(255, 255, 255, 0.02) 8px,
-    rgba(255, 255, 255, 0.07) 8px,
-    rgba(255, 255, 255, 0.07) 16px
+    rgba(217, 155, 155, 0.04),
+    rgba(217, 155, 155, 0.04) 8px,
+    rgba(217, 155, 155, 0.14) 8px,
+    rgba(217, 155, 155, 0.14) 16px
   );
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .future-legend-swatch {
@@ -79,12 +200,12 @@ body {
   );
 }
 
-/* Swipe sem vazamento vermelho */
+/* Swipe */
 .swipe-wrap {
   position: relative;
   overflow: hidden;
   border-radius: 1rem;
-  background: #18181c;
+  background: var(--card);
 }
 
 .swipe-actions {
@@ -93,7 +214,6 @@ body {
   display: flex;
   justify-content: flex-end;
   align-items: stretch;
-  background: transparent;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease;
@@ -121,27 +241,21 @@ body {
   transition: filter 0.2s ease;
 }
 
-/* Cores da meta calórica */
+/* Meta calórica */
 .goal-ok {
   background-color: rgba(52, 211, 153, 0.16) !important;
-  border-color: rgba(52, 211, 153, 0.42) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
 }
 
 .goal-warn {
-  background-color: rgba(251, 191, 36, 0.16) !important;
-  border-color: rgba(251, 191, 36, 0.45) !important;
+  background-color: rgba(251, 191, 36, 0.18) !important;
+  border-color: rgba(251, 191, 36, 0.50) !important;
 }
 
 .goal-over {
   background-color: rgba(248, 113, 113, 0.18) !important;
-  border-color: rgba(248, 113, 113, 0.45) !important;
+  border-color: rgba(248, 113, 113, 0.50) !important;
 }
 
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.hide-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
