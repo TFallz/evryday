@@ -1,0 +1,135 @@
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: #111114;
+  color: #f4f4f5;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.rose-gradient-btn {
+  background: linear-gradient(135deg, #e6b0b5 0%, #c9888c 100%);
+  color: #181012;
+}
+
+.rose-pill-active {
+  background: rgba(217, 155, 155, 0.22);
+  color: #f0c4c7;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Simulação de Liquid Glass (web/PWA; a barra nativa do iOS só entra via app nativo/Capacitor) */
+.liquid-glass-nav {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(32, 32, 38, 0.76) 42%,
+    rgba(18, 18, 22, 0.88) 100%
+  );
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 14px 36px rgba(0, 0, 0, 0.6);
+}
+
+.liquid-glass-nav::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 70% at 50% -15%, rgba(255, 255, 255, 0.26), transparent 65%);
+}
+
+.future-hatched-card {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.02),
+    rgba(255, 255, 255, 0.02) 8px,
+    rgba(255, 255, 255, 0.07) 8px,
+    rgba(255, 255, 255, 0.07) 16px
+  );
+  opacity: 0.85;
+}
+
+.future-legend-swatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(217, 155, 155, 0.28),
+    rgba(217, 155, 155, 0.28) 2px,
+    rgba(217, 155, 155, 0.55) 2px,
+    rgba(217, 155, 155, 0.55) 4px
+  );
+}
+
+/* Swipe sem vazamento vermelho */
+.swipe-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #18181c;
+}
+
+.swipe-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.swipe-wrap.swiping .swipe-actions,
+.swipe-wrap.open .swipe-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.swipe-card {
+  position: relative;
+  z-index: 2;
+  transition: transform 0.22s ease;
+  touch-action: pan-y;
+}
+
+.swipe-card.dragging {
+  transition: none;
+}
+
+.thumb-done img {
+  filter: brightness(0.45) saturate(0.75);
+  transition: filter 0.2s ease;
+}
+
+/* Cores da meta calórica */
+.goal-ok {
+  background-color: rgba(52, 211, 153, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.42) !important;
+}
+
+.goal-warn {
+  background-color: rgba(251, 191, 36, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+}
+
+.goal-over {
+  background-color: rgba(248, 113, 113, 0.18) !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
